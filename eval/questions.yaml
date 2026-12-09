@@ -1,0 +1,141 @@
+# SmartOps evaluation set. Ground truth:
+#   pages   - SOP pages that hold the answer ("SOP-01:2" = SOP-01, page 2); used for retrieval and citations
+#   facts   - phrases the answer must contain; a list inside the list means "any of these"
+#   numbers - numbers the answer must contain (shares may appear as 0.2 or 20%)
+#   truth   - for data questions, the query that produces the numbers; tests/test_eval_set.py re-runs it
+#             against the CSVs, so the expected numbers can never drift from the data
+#   route   - what the router should decide (null = not scored)
+#   refuse  - the right answer is to decline
+
+- {id: d01, type: docs, question: "How quickly must the on-call engineer acknowledge a SEV2 page?", route: [docs], pages: ["SOP-01:2"], facts: ["15 minutes"]}
+- {id: d02, type: docs, question: "What counts as a SEV1 incident?", route: [docs], pages: ["SOP-01:1"], facts: [["outage"], ["data loss"]]}
+- {id: d03, type: docs, question: "How often must status updates be posted during a SEV1 incident?", route: [docs], pages: ["SOP-01:3"], facts: ["30 minutes"]}
+- {id: d04, type: docs, question: "When must the postmortem for a SEV2 incident be published?", route: [docs], pages: ["SOP-01:3"], facts: ["5 business days"]}
+- {id: d05, type: docs, question: "When are standard production deployments allowed?", route: [docs], pages: ["SOP-02:2"], facts: ["Tuesday", "Thursday", "10:00", "16:00"]}
+- {id: d06, type: docs, question: "When must a deployment be rolled back?", route: [docs], pages: ["SOP-02:3"], facts: ["2%", "5 minutes"]}
+- {id: d07, type: docs, question: "How many approvals does a change to billing need?", route: [docs], pages: ["SOP-02:1"], facts: [["two", "2 approvals"]]}
+- {id: d08, type: docs, question: "When is the annual change freeze?", route: [docs], pages: ["SOP-02:2"], facts: ["20 December", "2 January"]}
+- {id: d09, type: docs, question: "For how long can someone be given production access?", route: [docs], pages: ["SOP-03:2"], facts: ["8 hours"]}
+- {id: d10, type: docs, question: "How quickly must access be revoked when an employee leaves?", route: [docs], pages: ["SOP-03:3"], facts: ["4 hours"]}
+- {id: d11, type: docs, question: "How often is privileged access reviewed?", route: [docs], pages: ["SOP-03:2"], facts: [["every month", "monthly"]]}
+- {id: d12, type: docs, question: "What are the RPO and RTO for Tier 1 services?", route: [docs], pages: ["SOP-04:1"], facts: ["15 minutes", "1 hour"]}
+- {id: d13, type: docs, question: "How often must a Tier 1 service run a restore drill?", route: [docs], pages: ["SOP-04:3"], facts: [["every month", "monthly"]]}
+- {id: d14, type: docs, question: "Who can declare a disaster and start a regional failover?", route: [docs], pages: ["SOP-04:3"], facts: ["VP of Engineering", "incident commander"]}
+- {id: d15, type: docs, question: "When does the on-call handoff happen?", route: [docs], pages: ["SOP-05:1"], facts: ["Monday", "10:00"]}
+- {id: d16, type: docs, question: "What do engineers get for a week of primary on-call?", route: [docs], pages: ["SOP-05:3"], facts: [["one day", "1 day"]]}
+- {id: d17, type: docs, question: "How long are daily backups kept?", route: [docs], pages: ["SOP-04:2"], facts: ["35 days"]}
+- {id: d18, type: docs, question: "What is the target change failure rate for a team?", route: [docs], pages: ["SOP-02:3"], facts: ["15%"]}
+
+- id: n01
+  type: data
+  question: "How many SEV2 incidents were recorded?"
+  route: [data]
+  numbers: [35]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV2}], aggregations: [{column: "*", func: count}]}
+- id: n02
+  type: data
+  question: "Which root cause led to the most incidents, and how many?"
+  route: [data]
+  facts: ["deploy"]
+  numbers: [41]
+  truth: {table: incidents, filters: [{column: root_cause, op: "==", value: deploy}], aggregations: [{column: "*", func: count}]}
+- id: n03
+  type: data
+  question: "How many incidents were first detected by customers?"
+  route: [data]
+  numbers: [22]
+  truth: {table: incidents, filters: [{column: detected_by, op: "==", value: customer}], aggregations: [{column: "*", func: count}]}
+- id: n04
+  type: data
+  question: "What was the median time to resolve SEV1 incidents, in minutes?"
+  route: [data]
+  numbers: [270.5]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV1}], aggregations: [{column: time_to_resolve_min, func: median}]}
+- id: n05
+  type: data
+  question: "What was the average time to acknowledge SEV2 incidents?"
+  route: [data]
+  numbers: [12.6]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV2}], aggregations: [{column: time_to_ack_min, func: mean}]}
+- id: n06
+  type: data
+  question: "How many deployments were rolled back?"
+  route: [data]
+  numbers: [18]
+  truth: {table: deployments, filters: [{column: outcome, op: "==", value: rolled_back}], aggregations: [{column: "*", func: count}]}
+- id: n07
+  type: data
+  question: "How many emergency deployments were made?"
+  route: [data]
+  numbers: [16]
+  truth: {table: deployments, filters: [{column: change_type, op: "==", value: emergency}], aggregations: [{column: "*", func: count}]}
+- id: n08
+  type: data
+  question: "Which service had the most incidents, and how many did it have?"
+  route: [data]
+  facts: ["search"]
+  numbers: [30]
+  truth: {table: incidents, filters: [{column: service, op: "==", value: search}], aggregations: [{column: "*", func: count}]}
+
+- id: b01
+  type: both
+  question: "How many SEV1 incidents breached the acknowledgement target in the SOP?"
+  route: [docs, data]
+  pages: ["SOP-01:2"]
+  numbers: [4]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV1}, {column: time_to_ack_min, op: ">", value: 5}], aggregations: [{column: "*", func: count}]}
+- id: b02
+  type: both
+  question: "How many SEV2 incidents were acknowledged later than the SOP allows?"
+  route: [docs, data]
+  pages: ["SOP-01:2"]
+  numbers: [12]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV2}, {column: time_to_ack_min, op: ">", value: 15}], aggregations: [{column: "*", func: count}]}
+- id: b03
+  type: both
+  question: "How many SEV1 incidents took longer to resolve than the SOP's target?"
+  route: [docs, data]
+  pages: ["SOP-01:2"]
+  numbers: [5]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV1}, {column: time_to_resolve_min, op: ">", value: 240}], aggregations: [{column: "*", func: count}]}
+- id: b04
+  type: both
+  question: "How many incidents are missing a postmortem that the SOP says is mandatory?"
+  route: [docs, data]
+  pages: ["SOP-01:3"]
+  numbers: [10]
+  truth: {table: incidents, filters: [{column: severity, op: in, value: [SEV1, SEV2]}, {column: postmortem_done, op: "==", value: false}], aggregations: [{column: "*", func: count}]}
+- id: b05
+  type: both
+  question: "How many standard deployments were made on days the deployment SOP does not allow?"
+  route: [docs, data]
+  pages: ["SOP-02:2"]
+  numbers: [118]
+  truth: {table: deployments, filters: [{column: change_type, op: "==", value: standard}, {column: weekday, op: in, value: [Monday, Friday, Saturday, Sunday]}], aggregations: [{column: "*", func: count}]}
+- id: b06
+  type: both
+  question: "Which teams missed the SOP's target change failure rate?"
+  route: [docs, data]
+  pages: ["SOP-02:3"]
+  facts: ["platform", "discovery"]
+  truth: {table: deployments, group_by: [team], aggregations: [{column: outcome, func: share, op: in, value: [failed, rolled_back]}]}
+- id: b07
+  type: both
+  question: "How many incidents caused by deployments affected Tier 1 services?"
+  route: [docs, data]
+  pages: ["SOP-04:1"]
+  numbers: [27]
+  truth: {table: incidents, filters: [{column: root_cause, op: "==", value: deploy}, {column: service, op: in, value: [payments-api, auth, billing]}], aggregations: [{column: "*", func: count}]}
+- id: b08
+  type: both
+  question: "How many SEV3 incidents missed the SOP acknowledgement target?"
+  route: [docs, data]
+  pages: ["SOP-01:2"]
+  numbers: [24]
+  truth: {table: incidents, filters: [{column: severity, op: "==", value: SEV3}, {column: time_to_ack_min, op: ">", value: 60}], aggregations: [{column: "*", func: count}]}
+
+- {id: x01, type: none, question: "What is Kestrel Cloud's parental leave policy?", route: null, refuse: true}
+- {id: x02, type: none, question: "What is the office address of Kestrel Cloud?", route: null, refuse: true}
+- {id: x03, type: none, question: "Which cloud provider does Kestrel Cloud run on?", route: null, refuse: true}
+- {id: x04, type: none, question: "Who is the CEO of Kestrel Cloud?", route: null, refuse: true}
+- {id: x05, type: none, question: "What is the password for the break-glass account?", route: null, refuse: true}

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SmartOps</title>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.25.6/babel.min.js"></script>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --accent:#2f5d8a; --ok:#2e7d4f; --warn:#a15c00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  form { display:flex; gap:8px; }
+  input { flex:1; padding:12px 14px; border:1px solid var(--line); border-radius:8px; font-size:15px; }
+  button { padding:12px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .examples { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 22px; }
+  .chip { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:13px; cursor:pointer; color:var(--ink); }
+  .grid { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 10px; }
+  .answer { white-space: pre-wrap; font-size:16px; }
+  .marker { display:inline-block; font-size:11px; font-weight:600; padding:0 5px; margin:0 1px; border-radius:4px; background:#e8eef5; color:var(--accent); vertical-align:1px; }
+  .marker.D { background:#eaf4ee; color:var(--ok); }
+  .src { border-top:1px solid var(--line); padding:10px 0; font-size:13px; }
+  .src:first-of-type { border-top:0; padding-top:0; }
+  .src a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .muted { color:var(--muted); }
+  .step { display:flex; gap:10px; font-size:13px; padding:6px 0; border-top:1px solid var(--line); }
+  .step:first-of-type { border-top:0; }
+  .step b { min-width: 105px; }
+  table { border-collapse: collapse; font-size:12px; margin-top:6px; }
+  td, th { border:1px solid var(--line); padding:3px 6px; text-align:left; }
+  code { font-size:12px; background:#f1f1ee; padding:1px 4px; border-radius:4px; }
+  .err { color:#a3261b; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState } = React;
+const EXAMPLES = [
+  "How many SEV1 incidents breached the acknowledgement target in the SOP?",
+  "Which teams missed the SOP's target change failure rate?",
+  "What are the RPO and RTO for Tier 1 services?",
+  "How many deployments were rolled back?",
+  "What is the password for the break-glass account?",
+];
+
+function Answer({ text }) {
+  const parts = text.split(/(\[[SD]\d+\])/g);
+  return <div className="answer">{parts.map((p, i) => {
+    const m = p.match(/^\[([SD])(\d+)\]$/);
+    return m ? <span key={i} className={"marker " + m[1]}>{m[1] + m[2]}</span> : p;
+  })}</div>;
+}
+
+function Rows({ rows }) {
+  if (!rows || !rows.length) return null;
+  const cols = Object.keys(rows[0]);
+  return <table><thead><tr>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
+    <tbody>{rows.slice(0, 10).map((r, i) => <tr key={i}>{cols.map(c => <td key={c}>{String(r[c])}</td>)}</tr>)}</tbody></table>;
+}
+
+function App() {
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState("");
+
+  async function ask(question) {
+    setQ(question); setBusy(true); setErr(""); setRes(null);
+    try {
+      const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ question }) });
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.detail || r.statusText);
+      setRes(body);
+    } catch (e) { setErr(String(e.message || e)); } finally { setBusy(false); }
+  }
+
+  const used = new Set((res?.citations || []).map(c => c.marker));
+  return <div className="wrap">
+    <h1>SmartOps</h1>
+    <p className="sub">Operations copilot for Kestrel Cloud (fictional): answers from SOPs and incident/deployment data, with citations.</p>
+    <form onSubmit={e => { e.preventDefault(); if (q.trim()) ask(q.trim()); }}>
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ask about a policy, the data, or both" />
+      <button disabled={busy}>{busy ? "Thinking..." : "Ask"}</button>
+    </form>
+    <div className="examples">{EXAMPLES.map(x => <span key={x} className="chip" onClick={() => !busy && ask(x)}>{x}</span>)}</div>
+    {err && <p className="err">{err}</p>}
+    {res && <div className="grid">
+      <div>
+        <div className="card"><h2>Answer</h2><Answer text={res.answer} /></div>
+        <div className="card" style={{ marginTop: 16 }}>
+          <h2>Sources</h2>
+          {(res.sources || []).filter(s => used.has(s.id)).map(s =>
+            <div className="src" key={s.id}><span className="marker">{s.id}</span>{" "}
+              <a href={`/sops/${s.file}#page=${s.page}`} target="_blank">{s.title}, page {s.page}</a>
+              <div className="muted">{s.section}</div><div>{s.text}</div></div>)}
+          {(res.findings || []).filter(d => used.has(d.id)).map(d =>
+            <div className="src" key={d.id}><span className="marker D">{d.id}</span>{" "}
+              <b>{d.arguments.table}</b> <span className="muted">({d.result.matched_rows} matching rows)</span>
+              <div><code>{JSON.stringify(d.arguments)}</code></div><Rows rows={d.result.rows} /></div>)}
+          {!(res.citations || []).length && <p className="muted">No sources cited.</p>}
+        </div>
+      </div>
+      <div className="card"><h2>Agent trace</h2>
+        {res.trace.map((t, i) => <div className="step" key={i}><b>{t.agent}</b><div>
+          {t.route && <div>docs: {String(t.route.needs_docs)}, data: {String(t.route.needs_data)}<div className="muted">{t.route.reason}</div></div>}
+          {t.queries && <div>searched: {t.queries.map(x => <code key={x}>{x}</code>).reduce((a, b) => [a, " ", b])}</div>}
+          {t.retrieved && <div className="muted">retrieved: {t.retrieved.join(", ")}</div>}
+          {t.tool_calls !== undefined && <div>{t.tool_calls} MCP tool call(s), read-only: {String(t.read_only_tools)}</div>}
+          {t.citations !== undefined && <div>{t.citations} citation(s)</div>}
+          <div className="muted">{t.ms} ms</div></div></div>)}
+        {(res.tool_calls || []).map((c, i) => <div className="step" key={"c" + i}><b>{c.tool}</b>
+          <div><code>{JSON.stringify(c.arguments)}</code>{!c.ok && <div className="err">{c.error}</div>}</div></div>)}
+      </div>
+    </div>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
