@@ -41,12 +41,18 @@ class GroqLLM:
             try:
                 resp = self.client.chat.completions.create(**kwargs)
                 break
-            except Exception as e:  # rate limits: wait and retry; anything else: fail fast
+            except Exception as e:  # noqa: BLE001
                 status = getattr(e, "status_code", None)
-                if status == 429 and attempt < 4:
+                text = str(e)
+                if status == 429 and ("per day" in text or "TPD" in text or "RPD" in text):
+                    raise LLMError(f"daily limit reached for {self.model}: {text[:300]}") from e
+                if status == 429 and attempt < 4:  # per-minute limit: wait and retry
                     time.sleep(min(60, 5 * 2 ** attempt))
                     continue
-                raise LLMError(f"LLM call failed: {e}") from e
+                if status == 400 and ("tool_use_failed" in text or "tool call validation" in text) and attempt < 2:
+                    kwargs["temperature"] = 0.4  # malformed tool call: ask again, not identically
+                    continue
+                raise LLMError(f"LLM call failed ({status}): {text[:300]}") from e
         self.calls += 1
         msg = resp.choices[0].message
         calls = []

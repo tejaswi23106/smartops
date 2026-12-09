@@ -62,6 +62,8 @@ def test_mcp_tools_are_all_read_only(settings, transport):
             assert r["rows"] == [{"count": 18}]
             err = await tb.call("query_table", {"table": "nope"})
             assert "error" in err
+            assert "table is required" in (await tb.call("query_table", {}))["error"]
+            assert len((await tb.call("describe_table", {}))["tables"]) == 2
 
     asyncio.run(go())
 

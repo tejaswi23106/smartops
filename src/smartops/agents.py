@@ -109,11 +109,21 @@ def make_sop_agent(llm, retriever: Retriever):
 def make_data_agent(llm, settings: Settings):
     def data_agent(state: State) -> State:
         t = time.time()
-        findings, calls, summary, read_only = asyncio.run(_run_data_agent(llm, settings, state))
+        try:
+            findings, calls, summary, read_only = asyncio.run(_run_data_agent(llm, settings, state))
+        except BaseExceptionGroup as eg:  # the MCP client's task group wraps errors; surface the real one
+            raise _first_leaf(eg) from eg
         return {"findings": findings, "tool_calls": calls, "data_summary": summary,
                 "trace": _step(state, "data_agent", t, tool_calls=len(calls), read_only_tools=read_only)}
 
     return data_agent
+
+
+def _first_leaf(eg: BaseExceptionGroup) -> BaseException:
+    e: BaseException = eg
+    while isinstance(e, BaseExceptionGroup):
+        e = e.exceptions[0]
+    return e
 
 
 async def _run_data_agent(llm, settings: Settings, state: State):

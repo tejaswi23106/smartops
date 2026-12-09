@@ -56,3 +56,18 @@ def test_retrieval_eval_reports_all_modes(settings, retriever):
     rep = retrieval_eval(settings, retriever)
     assert set(rep) == {"vector", "bm25", "hybrid"}
     assert rep["bm25"]["questions"] == 26  # 18 document + 8 document-and-data questions
+
+
+def test_data_agent_errors_are_unwrapped(settings, retriever):
+    import pytest
+
+    from smartops.llm import LLMError
+
+    class Failing(MockLLM):
+        def chat(self, messages, tools=None, json_mode=False):
+            if "DATA ANALYST" in messages[0]["content"]:
+                raise LLMError("daily limit reached for test-model")
+            return super().chat(messages, tools, json_mode)
+
+    with pytest.raises(LLMError, match="daily limit"):
+        Copilot(settings, llm=Failing(), retriever=retriever).ask("How many deployments were rolled back?")

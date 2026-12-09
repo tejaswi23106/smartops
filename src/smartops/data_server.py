@@ -151,12 +151,15 @@ def build_server(tables_dir: Path | str | None = None) -> MCPServer:
         return store.list_tables()
 
     @server.tool(annotations=READ_ONLY)
-    def describe_table(table: str) -> dict:
-        """Describe each column of a table: type, range or the distinct values it takes."""
+    def describe_table(table: str | None = None) -> dict:
+        """Describe each column of a table: type, range or the distinct values it takes.
+        Leave table out to describe every table."""
+        if not table:
+            return {"tables": [store.describe_table(t) for t in store.names()]}
         return _safe(store.describe_table, table)
 
     @server.tool(annotations=READ_ONLY)
-    def query_table(table: str, filters: list[dict] | None = None, group_by: list[str] | None = None,
+    def query_table(table: str | None = None, filters: list[dict] | None = None, group_by: list[str] | None = None,
                     aggregations: list[dict] | None = None, columns: list[str] | None = None,
                     sort_by: str | None = None, descending: bool = False, limit: int = 20) -> dict:
         """Read rows or aggregates from a table. No code is accepted.
@@ -164,7 +167,12 @@ def build_server(tables_dir: Path | str | None = None) -> MCPServer:
         group_by: ["team"]. aggregations: [{"column": "time_to_ack_min", "func": "mean"}]; funcs: count
         (column "*"), sum, mean, median, min, max, nunique, share (fraction of rows where column op value,
         e.g. {"column": "outcome", "func": "share", "op": "in", "value": ["failed", "rolled_back"]}).
-        Without aggregations, returns matching rows (pick fields with columns). At most 50 rows."""
+        Without aggregations, returns matching rows (pick fields with columns). At most 50 rows.
+        table is required."""
+        # table is optional in the schema on purpose: a call that forgets it gets a readable error the
+        # agent can fix, instead of the whole request being rejected by the LLM provider.
+        if not table:
+            return {"error": f"table is required; tables: {store.names()}"}
         return _safe(store.query_table, table, filters, group_by, aggregations, columns, sort_by, descending, limit)
 
     return server
